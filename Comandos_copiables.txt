@@ -1,0 +1,53 @@
+# Prerrequisitos
+conda --version
+docker version
+
+# Receta Conda: environment.yml
+name: bio-repro
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+
+# Creación y ejecución con Conda
+conda env create -f environment.yml
+conda run -n bio-repro python --version
+conda run -n bio-repro python scripts/resumen.py --salida resultados/conda.tsv
+
+# Exportación y reconstrucción
+conda env export -n bio-repro --from-history > environment.exportado.yml
+conda env create -n bio-repro-copia -f environment.exportado.yml
+
+# Imagen y contenedor
+docker build -t bio-repro:clase .
+docker image ls bio-repro
+docker run --rm bio-repro:clase --help
+
+# Receta Docker: Dockerfile
+FROM python:3.12-slim
+WORKDIR /app
+COPY scripts/resumen.py /app/resumen.py
+ENTRYPOINT ["python", "/app/resumen.py"]
+
+# Docker · Linux y macOS
+mkdir -p resultados
+docker run --rm --mount "type=bind,src=$PWD/datos,dst=/datos,readonly" \
+  --mount "type=bind,src=$PWD/resultados,dst=/resultados" bio-repro:clase \
+  --tabla /datos/muestras.tsv --fasta /datos/secuencias.fasta \
+  --salida /resultados/docker.tsv
+
+# Docker · Windows PowerShell
+New-Item -ItemType Directory -Force resultados
+docker run --rm --mount "type=bind,src=$($PWD.Path)/datos,dst=/datos,readonly" `
+  --mount "type=bind,src=$($PWD.Path)/resultados,dst=/resultados" bio-repro:clase `
+  --tabla /datos/muestras.tsv --fasta /datos/secuencias.fasta `
+  --salida /resultados/docker.tsv
+
+# Comparación de salidas
+conda run -n bio-repro python scripts/comparar.py resultados/conda.tsv resultados/docker.tsv
+
+# Evidencia de reproducibilidad
+conda run -n bio-repro python --version
+docker run --rm --entrypoint python bio-repro:clase --version
+docker image inspect --format '{{.Id}}' bio-repro:clase
